@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Laravel の HomeController::__invoke を、HTTP リクエストがコントローラに届いてからレスポンスが返るまでの流れをボトムアップで解剖する解説。">
+<meta name="archive:title" content="HomeController::__invoke のしくみ — ボトムアップ解説">
+<meta name="archive:published" content="2026-11-09">
+<meta name="archive:type" content="Explainer">
+<meta name="archive:source" content="Laravel · HomeController">
+<meta name="archive:category" content="Laravel">
+<meta name="archive:category" content="PHP">
+<meta name="archive:reading-minutes" content="6">
+<meta name="archive:quiz-count" content="5">
+<meta name="archive:code" content="public function __invoke(Request $request)">
+<title>HomeController::__invoke のしくみ — ボトムアップ解説</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-2: #a371f7;
+    --green: #3fb950;
+    --orange: #d29922;
+    --red: #f85149;
+    --pink: #ff7b72;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Segoe UI", sans-serif;
+    line-height: 1.75;
+    font-size: 15px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 20px 120px; }
+  h1 { font-size: 1.9rem; line-height: 1.3; margin-bottom: 8px; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-top: 24px; border-top: 1px solid var(--border); }
+  h3 { font-size: 1.05rem; margin: 28px 0 10px; color: var(--accent); }
+  p { margin: 10px 0; color: var(--text); }
+  a { color: var(--accent); }
+  code.inline {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: var(--accent-2);
+  }
+  pre {
+    font-family: var(--mono);
+    font-size: 0.83rem;
+    line-height: 1.6;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    margin: 12px 0;
+    white-space: pre;
+  }
+  pre .kw { color: var(--pink); }
+  pre .str { color: #a5d6ff; }
+  pre .fn { color: #d2a8ff; }
+  pre .cm { color: var(--muted); }
+  pre .var { color: #79c0ff; }
+  pre .num { color: var(--orange); }
+  .sub { color: var(--muted); font-size: 0.9rem; }
+  ul, ol { margin: 8px 0 8px 1.4em; }
+  li { margin: 4px 0; }
+
+  /* ===== TOC ===== */
+  .toc {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 28px 0;
+  }
+  .toc .toc-title { font-weight: 700; margin-bottom: 6px; font-size: 0.85rem; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+  .toc a { display: block; padding: 3px 0; text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  /* ===== callouts ===== */
+  .callout {
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin: 14px 0;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-left: 4px solid var(--accent);
+    font-size: 0.92rem;
+  }
+  .callout.warn  { border-left-color: var(--orange); }
+  .callout.idea  { border-left-color: var(--green); }
+  .callout.key   { border-left-color: var(--accent-2); }
+  .callout .callout-tag { font-weight: 700; display: block; margin-bottom: 2px; font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; }
+  .callout.warn .callout-tag { color: var(--orange); }
+  .callout.idea .callout-tag { color: var(--green); }
+  .callout.key  .callout-tag { color: var(--accent-2); }
+  .callout .callout-tag { color: var(--accent); }
+
+  /* ===== step player ===== */
+  .player {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin: 20px 0;
+  }
+  .player-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .player-controls button {
+    font-family: inherit;
+    font-size: 0.85rem;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .player-controls button:hover { background: #262e3f; border-color: var(--accent); }
+  .player-controls button.primary { background: var(--accent); border-color: var(--accent); color: #06101f; font-weight: 700; }
+  .player-controls button.primary:hover { background: #79b8ff; }
+  .step-count { margin-left: auto; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+  .progress-track { height: 5px; background: var(--panel-2); border-radius: 3px; margin: 12px 0 16px; overflow: hidden; }
+  .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 3px; transition: width 0.45s ease; }
+
+  .pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
+  .node {
+    position: relative;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    transition: all 0.35s ease;
+    white-space: nowrap;
+  }
+  .node .n-idx { display: inline-block; width: 15px; height: 15px; line-height: 15px; border-radius: 50%; background: var(--border); color: var(--muted); text-align: center; font-size: 0.6rem; margin-right: 5px; transition: all 0.35s ease; }
+  .node.active { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px rgba(88,166,255,0.22); background: #1f2c42; transform: translateY(-2px); }
+  .node.active .n-idx { background: var(--accent); color: #06101f; font-weight: 700; }
+  .node.done { border-color: #2c5f3f; color: #7ee2a0; }
+  .node.done .n-idx { background: var(--green); color: #06101f; }
+  .arrow { color: var(--border); font-size: 0.8rem; transition: color 0.3s; }
+  .arrow.lit { color: var(--accent); }
+
+  .packet {
+    position: absolute; top: -10px; right: -8px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #a5d6ff, var(--accent) 60%, #1f6feb);
+    box-shadow: 0 0 8px rgba(88,166,255,0.9);
+    opacity: 0; transform: scale(0.4);
+    transition: all 0.45s cubic-bezier(.34,1.56,.64,1);
+  }
+  .node.active .packet { opacity: 1; transform: scale(1); }
+
+  .step-card { border-top: 1px dashed var(--border); padding-top: 14px; min-height: 210px; }
+  .step-card h4 { font-size: 1rem; margin-bottom: 6px; }
+  .step-card h4 .badge {
+    display: inline-block; font-family: var(--mono); font-size: 0.7rem;
+    background: var(--accent); color: #06101f; font-weight: 700;
+    border-radius: 6px; padding: 2px 8px; margin-right: 8px; vertical-align: middle;
+  }
+  .step-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 720px) { .step-body { grid-template-columns: 1fr; } }
+  .step-code pre { margin: 0; font-size: 0.78rem; }
+  .data-card {
+    font-family: var(--mono); font-size: 0.76rem;
+    background: #0d1524; border: 1px solid #2b3a55; border-radius: 10px; padding: 12px 14px;
+    color: #a9c7ff; white-space: pre-wrap; word-break: break-word;
+  }
+  .data-card .dc-label { display: block; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; font-family: -apple-system, sans-serif; }
+  .step-desc { font-size: 0.9rem; color: var(--text); margin-top: 10px; }
+
+  /* ===== layer pyramid ===== */
+  .pyramid { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; }
+  .layer {
+    display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center;
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px;
+    background: var(--panel);
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .layer:hover, .layer.open { border-color: var(--accent); }
+  .layer .layer-name { font-family: var(--mono); font-size: 0.78rem; color: var(--accent-2); }
+  .layer .layer-desc { font-size: 0.86rem; color: var(--muted); }
+  .layer .layer-detail { grid-column: 1 / -1; font-size: 0.85rem; border-top: 1px dashed var(--border); padding-top: 8px; display: none; }
+  .layer.open .layer-detail { display: block; }
+
+  /* ===== tables ===== */
+  table { border-collapse: collapse; margin: 12px 0; font-size: 0.85rem; width: 100%; }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  th { background: var(--panel-2); font-size: 0.78rem; letter-spacing: 0.04em; }
+  td code { font-family: var(--mono); font-size: 0.78rem; }
+
+  /* ===== file map ===== */
+  .filemap { font-family: var(--mono); font-size: 0.8rem; }
+  .filemap .fm { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; background: var(--panel); }
+  .filemap .fm b { color: var(--accent); }
+  .filemap .fm .role { color: var(--muted); display: block; font-family: -apple-system, sans-serif; font-size: 0.82rem; }
+
+  /* ===== quiz ===== */
+  .quiz { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 14px 0; background: var(--panel); }
+  .quiz .q { font-weight: 700; margin-bottom: 10px; }
+  .quiz .opt {
+    display: block; width: 100%; text-align: left;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 12px; margin: 6px 0; cursor: pointer;
+    font-family: inherit; font-size: 0.9rem;
+    transition: all 0.15s;
+  }
+  .quiz .opt:hover { border-color: var(--accent); }
+  .quiz .opt.correct { border-color: var(--green); background: rgba(63,185,80,0.12); }
+  .quiz .opt.wrong { border-color: var(--red); background: rgba(248,81,73,0.10); }
+  .quiz .feedback { font-size: 0.86rem; margin-top: 8px; display: none; }
+  .quiz .feedback.show { display: block; }
+  .quiz .feedback.good { color: #7ee2a0; }
+  .quiz .feedback.bad { color: var(--pink); }
+  .quiz .opt:disabled { cursor: default; opacity: 0.85; }
+
+  .kbd { font-family: var(--mono); font-size: 0.78rem; background: var(--panel-2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
+  .note { color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1><code class="inline">HomeController::__invoke</code> — 中身をボトムアップで解剖する</h1>
+<p class="sub">engawa / <code class="inline">app/Http/Controllers/Social/HomeController.php:15-31</code> · Laravel 13 + Inertia.js</p>
+
+<div class="toc">
+  <div class="toc-title">目次</div>
+  <a href="#bg">1. 背景 — このメソッドが座っている場所</a>
+  <a href="#intuition">2. 直感 — 「設計図」と「実行」を分けて考える</a>
+  <a href="#player">3. ステップ再生 — リクエストがページになるまで</a>
+  <a href="#mechanics">4. 仕組み — 1行ずつの実装読解</a>
+  <a href="#codebase">5. このコードベースでの配置</a>
+  <a href="#quiz">6. 理解度チェック</a>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="bg">1. 背景 — このメソッドが座っている場所</h2>
+
+<p>Laravel で「ページ」を返す最小単位は <b>コントローラのメソッド</b>です。ふつうクラスには複数のメソッドが並び、ルートが「どのメソッドを呼ぶか」を指定します:</p>
+
+<pre><span class="cm">// ふつうの書き方: クラス + メソッド名</span>
+<span class="kw">Route</span>::<span class="fn">get</span>(<span class="str">'/diaries/{diary}'</span>, [<span class="fn">DiaryController</span>::<span class="kw">class</span>, <span class="str">'show'</span>]);</pre>
+
+<p>しかし engawa の <code class="inline">HomeController</code> にはメソッドが <b>1つだけ</b>、しかも特殊名 <code class="inline">__invoke</code> です:</p>
+
+<pre><span class="cm">// routes/social.php:8</span>
+<span class="kw">Route</span>::<span class="fn">get</span>(<span class="str">'/home'</span>, <span class="fn">HomeController</span>::<span class="kw">class</span>);   <span class="cm">// メソッド名が無い</span></pre>
+
+<div class="callout key">
+  <span class="callout-tag">要点</span>
+  <code class="inline">__invoke</code> は PHP の「このオブジェクトを関数のように呼べるようにする」マジックメソッド。Laravel では「<b>単一アクションコントローラ</b>(single action controller)」の合図 — クラス全体が 1 つの URL を担当するので、ルート側はメソッド名を書きません。
+  → <a href="https://laravel.com/docs/13.x/controllers#single-action-controllers">Controllers - Single Action Controllers</a>
+</div>
+
+<p>もうひとつの大事な背景: このアプリは <b>Inertia.js</b> を使っています。Laravel は HTML の代わりに「<b>ページ名 + データ(props)</b>」を返し、フロントの React がその名前のコンポーネントを描画します。<code class="inline">social/home</code> という文字列が <code class="inline">resources/js/pages/social/home.tsx</code> に対応します。→ <a href="https://inertiajs.com/how-it-works">Inertia: How it works</a></p>
+
+<!-- ============================================================ -->
+<h2 id="intuition">2. 直感 — 「設計図」と「実行」を分けて考える</h2>
+
+<p><code class="inline">__invoke</code> が内部でやっていることは、本質的には次の一言です:</p>
+
+<div class="callout idea">
+  <span class="callout-tag">一言要約</span>
+  「<b>誰が見ているか</b>」と「<b>どの範囲を見たいか</b>」の2条件から SQL を組み立て、日記 15 件を取って <code class="inline">social/home</code> React ページへ props として投げる。
+</div>
+
+<p>ボトムアップで見ると、このメソッドは小さな部品の積み木です。下から順にクリックして開いてみてください:</p>
+
+<div class="pyramid" id="pyramid">
+  <div class="layer">
+    <div class="layer-name">L0: Diary 行</div>
+    <div class="layer-desc">DB の <code class="inline">diaries</code> テーブルの1行 — id / user_id / title / body / visibility</div>
+    <div class="layer-detail"><code class="inline">visibility</code> は <code class="inline">members</code>(全会員向け)か <code class="inline">friends</code>(マイミクのみ)のどちらか。これが後で「見えるかどうか」の判定材料になります。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L1: Builder(設計図)</div>
+    <div class="layer-desc"><code class="inline">SocialData::diaryQuery($viewer)</code> が返す Eloquent Builder — <b>まだSQLは実行されない</b></div>
+    <div class="layer-detail"><code class="inline">visibleTo($viewer)</code> スコープ + <code class="inline">with(['author.avatar','images'])</code>(Eager Load で N+1 防止)+ <code class="inline">withCount('comments')</code>。全部「WHERE/JOIN/SELECT をこう組み立ててね」という指示書です。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L2: 範囲フィルタ</div>
+    <div class="layer-desc"><code class="inline">filter=friends</code> なら <code class="inline">whereIn('user_id', [自分 + マイミク])</code> を設計図に追記</div>
+    <div class="layer-detail"><code class="inline">SocialGraph::friendIds($viewer)</code> が「accepted の Friendship から相手側の id を拾い、ブロック済みを除外」して <code class="inline">[2,5]</code> のようなリストを返します。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L3: 実行の瞬間</div>
+    <div class="layer-desc"><code class="inline">latest('id')->paginate(15)</code> — ここで<b>初めて</b>SQLが発射される</div>
+    <div class="layer-detail"><code class="inline">ORDER BY id DESC LIMIT 15 OFFSET 0</code>。戻り値は <code class="inline">LengthAwarePaginator</code> =「15件のデータ + 何ページあるか/次ページURL」の入れ物。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L4: 形状変換</div>
+    <div class="layer-desc"><code class="inline">->through(...)</code> が各 Diary モデルを「画面に渡す形の配列」に変換</div>
+    <div class="layer-detail"><code class="inline">SocialData::diary()</code> が <code class="inline">{id, title, body, visibility, created_at, author, comments_count, can_update, images}</code> を作ります。<code class="inline">can_update</code> は「この日記の作者 == 見ている人」。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L5: 配送(Inertia)</div>
+    <div class="layer-desc"><code class="inline">Inertia::render('social/home', [...])</code> → <code class="inline">Inertia\Response</code></div>
+    <div class="layer-detail">初回アクセスなら HTML(<code class="inline">data-page</code> に props 埋め込み)、アプリ内遷移(<code class="inline">X-Inertia</code> ヘッダあり)なら <b>JSON</b> を返します。</div>
+  </div>
+  <div class="layer">
+    <div class="layer-name">L6: 描画(React)</div>
+    <div class="layer-desc"><code class="inline">pages/social/home.tsx</code> の <code class="inline">Home({diaries, filter})</code> が props を受け取り描画</div>
+    <div class="layer-detail"><code class="inline">&lt;Link href="/home?filter=all"&gt;</code> を押すと Inertia が XHR で次ページを取り、画面全体を再ロードせず差し替えます。</div>
+  </div>
+</div>
+
+<div class="callout warn">
+  <span class="callout-tag">誤解しがちな点</span>
+  <code class="inline">$query = SocialData::diaryQuery($viewer)</code> の時点では <b>DBに何も問い合わせていません</b>。Builder は「あとで実行できる SQL の設計図」です。実際の <code class="inline">SELECT</code> は <code class="inline">paginate(15)</code> が呼ばれた瞬間に走ります(L4の直前が編集期限)。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="player">3. ステップ再生 — リクエストがページになるまで</h2>
+
+<p>架空データで 1 リクエストを追いかけます。登場人物: 見ている人 <b>りょうた(id=1)</b>、マイミク <b>はなこ(id=2)</b> と <b>ケン(id=5)</b>、他人 <b>ジョン(id=3)</b>、ブロック済み <b>id=9</b>。</p>
+<p>リクエスト: <code class="inline">GET /home?filter=friends</code> ▶ を押して開始してください。</p>
+
+<div class="player">
+  <div class="player-controls">
+    <button id="btnReset" title="最初に戻す">⏮ リセット</button>
+    <button id="btnPrev" title="1つ戻る">◀ 戻る</button>
+    <button id="btnPlay" class="primary" title="自動再生">▶ 再生</button>
+    <button id="btnNext" title="1つ進む">進む ▶</button>
+    <span class="step-count" id="stepCount">Step 0 / 11</span>
+  </div>
+  <div class="progress-track"><div class="progress-bar" id="pbar"></div></div>
+  <div class="pipeline" id="pipeline"></div>
+  <div class="step-card">
+    <h4 id="stepTitle"><span class="badge">READY</span><span id="stepTitleText">再生ボタンで開始</span></h4>
+    <div class="step-body">
+      <div class="step-code"><pre id="stepCode"><span class="cm">// ▶ でリクエストの旅を開始します</span></pre></div>
+      <div class="data-card" id="stepData"><span class="dc-label">DATA STATE</span>—</div>
+    </div>
+    <p class="step-desc" id="stepDesc">各ステップで「コード」と「その時点のデータの中身」を並べて表示します。</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="mechanics">4. 仕組み — 1行ずつの実装読解</h2>
+
+<pre><span class="fn">public function</span> <span class="kw">__invoke</span>(<span class="fn">Request</span> <span class="var">$request</span>, <span class="fn">SocialGraph</span> <span class="var">$graph</span>): <span class="fn">Response</span>
+{
+    <span class="var">$request</span>-><span class="fn">validate</span>([<span class="str">'filter'</span> => [<span class="str">'nullable'</span>, <span class="str">'in:friends,all'</span>]]);   <span class="cm">// (1)</span>
+    <span class="var">$viewer</span> = <span class="var">$request</span>-><span class="fn">user</span>();                                       <span class="cm">// (2)</span>
+    <span class="var">$filter</span> = <span class="var">$request</span>-><span class="fn">string</span>(<span class="str">'filter'</span>)-><span class="fn">toString</span>() ?: <span class="str">'friends'</span>; <span class="cm">// (3)</span>
+    <span class="var">$query</span>  = <span class="fn">SocialData</span>::<span class="fn">diaryQuery</span>(<span class="var">$viewer</span>);                      <span class="cm">// (4)</span>
+
+    <span class="kw">if</span> (<span class="var">$filter</span> === <span class="str">'friends'</span>) {                                  <span class="cm">// (5)</span>
+        <span class="var">$query</span>-><span class="fn">whereIn</span>(<span class="str">'user_id'</span>, [<span class="var">$viewer</span>-><span class="fn">id</span>, ...<span class="var">$graph</span>-><span class="fn">friendIds</span>(<span class="var">$viewer</span>)]);
+    }
+
+    <span class="kw">return</span> <span class="fn">Inertia</span>::<span class="fn">render</span>(<span class="str">'social/home'</span>, [                      <span class="cm">// (6)</span>
+        <span class="str">'filter'</span>  => <span class="var">$filter</span>,
+        <span class="str">'diaries'</span> => <span class="var">$query</span>-><span class="fn">latest</span>(<span class="str">'id'</span>)-><span class="fn">paginate</span>(<span class="num">15</span>)-><span class="fn">withQueryString</span>()
+            -><span class="fn">through</span>(<span class="kw">fn</span> (<span class="fn">Diary</span> <span class="var">$diary</span>): <span class="kw">array</span> => <span class="fn">SocialData</span>::<span class="fn">diary</span>(<span class="var">$diary</span>, <span class="var">$viewer</span>)),
+    ]);
+}</pre>
+
+<h3>引数: <code class="inline">Request $request</code> と <code class="inline">SocialGraph $graph</code></h3>
+<p>Laravel のコンテナがメソッド呼び出し時に<b>引数を自動で解決(メソッドインジェクション)</b>して注入します。<code class="inline">SocialGraph</code> は具象クラスなのでそのまま <code class="inline">new</code> されて渡ります → <a href="https://laravel.com/docs/13.x/container#method-injection">Container - Method Injection</a>。</p>
+
+<h3>(1) バリデーション: <code class="inline">$request->validate(['filter' => ['nullable','in:friends,all']])</code></h3>
+<ul>
+  <li><code class="inline">nullable</code>: <code class="inline">filter</code> パラメータが<b>無くても OK</b></li>
+  <li><code class="inline">in:friends,all</code>: あるなら <code class="inline">friends</code> か <code class="inline">all</code> のどちらか限定</li>
+  <li>不正なら <code class="inline">ValidationException</code> → HTTP リクエストは <b>302 で元ページへ戻され</b>、エラーがセッションに乗ります → <a href="https://laravel.com/docs/13.x/validation#quick-writing-the-validation">Validation</a></li>
+</ul>
+<p class="note">裏側: <code class="inline">$request->validate()</code> は Laravel が <code class="inline">Request</code> に登録しているマクロで、実体は <code class="inline">validator($this->all(), $rules)->validate()</code>(<code class="inline">vendor/laravel/.../FoundationServiceProvider.php:150</code>)。</p>
+
+<h3>(2) 見ている人: <code class="inline">$request->user()</code></h3>
+<p>このルートは <code class="inline">auth</code> + <code class="inline">verified</code> ミドルウェアの内側(<code class="inline">routes/social.php:7</code>)なので、ここに来た時点でログイン済み。<code class="inline">$request->user()</code> は認証済み <code class="inline">User</code> モデルを返します(未ログインならミドルウェアが先にログイン画面へリダイレクト)。</p>
+
+<h3>(3) フィルタ決定: <code class="inline">$request->string('filter')->toString() ?: 'friends'</code></h3>
+<p><code class="inline">$request->string()</code> はクエリ値を <code class="inline">Stringable</code> として取得 → <code class="inline">toString()</code> で文字列化。空なら <code class="inline">?:</code>(Elvis 演算子)で <code class="inline">'friends'</code> が既定値になります。(1) で値域は既に検証済みなので、ここで来るのは <code class="inline">friends</code> / <code class="inline">all</code> / 空 の3択だけです。</p>
+
+<h3>(4) 基礎クエリ: <code class="inline">SocialData::diaryQuery($viewer)</code></h3>
+<pre><span class="fn">Diary</span>::<span class="fn">query</span>()-><span class="fn">visibleTo</span>(<span class="var">$viewer</span>)                    <span class="cm">// 権限フィルタ(下に詳細)</span>
+      -><span class="fn">with</span>([<span class="str">'author.avatar'</span>, <span class="str">'images'</span>])            <span class="cm">// Eager Load で N+1 防止</span>
+      -><span class="fn">withCount</span>([<span class="str">'comments'</span> => <span class="kw">fn</span> (<span class="var">$c</span>) =>          <span class="cm">// comments_count 属性を付与</span>
+          <span class="var">$c</span>-><span class="fn">whereNotIn</span>(<span class="str">'user_id'</span>, <span class="var">$blocked</span>)]);     <span class="cm">// ブロック相手のコメントは数えない</span></pre>
+<p><code class="inline">visibleTo</code> スコープ(<code class="inline">Diary.php:38-57</code>)の論理構造:</p>
+<pre><span class="kw">WHERE</span> (
+    diaries.user_id = <span class="num">1</span>                        <span class="cm">-- 自分の日記は常に見える</span>
+    <span class="kw">OR</span> (
+        diaries.user_id <span class="kw">NOT IN</span> (<span class="cm">ブロックした/された人</span>)
+        <span class="kw">AND</span> (
+            visibility = <span class="str">'members'</span>            <span class="cm">-- 全会員向け</span>
+            <span class="kw">OR</span> (visibility = <span class="str">'friends'</span> <span class="kw">AND</span> user_id <span class="kw">IN</span> (<span class="cm">マイミク</span>))  <span class="cm">-- マイミク限定</span>
+        )
+    )
+)</pre>
+<p>つまり「公開範囲 <code class="inline">visibility</code>」による<b>権限フィルタ</b>が常に効き、その上で (5) の <code class="inline">filter</code> が<b>対象人物</b>を絞ります。2段構造です。</p>
+
+<h3>(5) 範囲絞り: <code class="inline">whereIn('user_id', [$viewer->id, ...$graph->friendIds($viewer)])</code></h3>
+<p><code class="inline">filter=friends</code> のとき「自分 + マイミク」の user_id だけに絞ります。<code class="inline">...</code>(スプレッド)で <code class="inline">friendIds()</code> の戻り値を配列へ展開 — りょうたなら <code class="inline">[1, 2, 5]</code>。<code class="inline">friendIds()</code> の内部: <code class="inline">friendships</code> で <code class="inline">status='accepted'</code> かつ自分が <code class="inline">user_low_id</code> / <code class="inline">user_high_id</code> のどちらかの行を拾い、<code class="inline">peerId()</code> で<b>相手側の id</b> に変換し、ブロック関係にある id を <code class="inline">reject</code> で弾きます。</p>
+
+<h3>(6) 並び・ページネーション・変換 → <code class="inline">Inertia::render</code></h3>
+<ul>
+  <li><code class="inline">latest('id')</code> = <code class="inline">ORDER BY id DESC</code> — 新しい日記が先 → <a href="https://laravel.com/docs/13.x/queries#latest-oldest">latest/oldest</a></li>
+  <li><code class="inline">paginate(15)</code> = 15件ずつ + 総件数を数える <code class="inline">COUNT</code> も実行 → <code class="inline">LengthAwarePaginator</code> → <a href="https://laravel.com/docs/13.x/pagination">Pagination</a></li>
+  <li><code class="inline">withQueryString()</code> = ページネーションリンクに <code class="inline">?filter=friends</code> を引き継ぐ(次ページでも絞りが消えない)</li>
+  <li><code class="inline">through(fn)</code> = 中の15件それぞれを <code class="inline">SocialData::diary($diary, $viewer)</code> で「画面に渡す配列」へ変換(<code class="inline">AbstractPaginator.php:363</code> で <code class="inline">$items->transform($callback)</code>)</li>
+  <li><code class="inline">Inertia::render('social/home', [...])</code> = ページ名 <code class="inline">social/home</code> + props <code class="inline">{filter, diaries}</code> を返す → <a href="https://inertiajs.com/pages">Inertia: Pages</a></li>
+</ul>
+
+<div class="callout">
+  <span class="callout-tag">レスポンスの2形態</span>
+  実装上(<code class="inline">vendor/inertiajs/inertia-laravel/src/Response.php:201-229</code>): リクエストに <code class="inline">X-Inertia</code> ヘッダが<b>ある</b> → <code class="inline">{component, props, url, version}</code> の <b>JSON</b> を返す。<b>無い</b>(初回アクセス) → Blade ビューに <code class="inline">page</code> を渡した<b>通常 HTML</b> を返す(React が起動して描画)。
+</div>
+
+<h3>異常系まとめ</h3>
+<table>
+  <tr><th>状況</th><th>どうなるか</th><th>発生源</th></tr>
+  <tr><td>未ログイン / 未認証メール</td><td>ログイン画面等へリダイレクト(<code class="inline">__invoke</code> 自体が呼ばれない)</td><td><code class="inline">auth</code> / <code class="inline">verified</code> ミドルウェア</td></tr>
+  <tr><td><code class="inline">?filter=foo</code>(範囲外の値)</td><td><code class="inline">ValidationException</code> → 302 で前ページへ戻る + エラー情報</td><td>行 (1)</td></tr>
+  <tr><td><code class="inline">filter</code> なし/空</td><td><code class="inline">friends</code> として扱われる</td><td>行 (3)</td></tr>
+  <tr><td>日記の <code class="inline">author</code> が null</td><td><code class="inline">abort(404)</code>(<code class="inline">SocialData::diary</code> 内)</td><td><code class="inline">SocialData.php:38</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="codebase">5. このコードベースでの配置</h2>
+
+<div class="filemap">
+  <div class="fm"><b>routes/social.php:7-8</b><span class="role"><code class="inline">auth</code>+<code class="inline">verified</code> ゲートの内側で <code class="inline">GET /home</code> → <code class="inline">HomeController</code> に直結(web.php から <code class="inline">require</code> される)</span></div>
+  <div class="fm"><b>app/Http/Controllers/Social/HomeController.php:15-31</b><span class="role">今回の主役。単一アクションコントローラの <code class="inline">__invoke</code></span></div>
+  <div class="fm"><b>app/Support/SocialData.php</b><span class="role"><code class="inline">diaryQuery()</code> でクエリの土台 + <code class="inline">diary()</code> でレスポンス形状を定義</span></div>
+  <div class="fm"><b>app/Services/SocialGraph.php:27-37</b><span class="role"><code class="inline">friendIds()</code>: accepted Friendship → 相手 id → ブロック除外</span></div>
+  <div class="fm"><b>app/Models/Diary.php:38-57</b><span class="role"><code class="inline">scopeVisibleTo</code>: visibility による恒常的な権限フィルタ</span></div>
+  <div class="fm"><b>app/Models/Friendship.php:30-33</b><span class="role"><code class="inline">peerId()</code>: low/high どちらが自分でも相手側 id を返す</span></div>
+  <div class="fm"><b>resources/js/pages/social/home.tsx</b><span class="role">props <code class="inline">{diaries, filter}</code> を受けて <code class="inline">&lt;DiaryList&gt;</code> を描画。「マイミクと自分 / 会員の日記」リンクが <code class="inline">/home?filter=...</code> を指す</span></div>
+  <div class="fm"><b>bootstrap/app.php:22</b><span class="role"><code class="inline">HandleInertiaRequests</code> ミドルウェア — Inertia の共有 props をここで配線</span></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="quiz">6. 理解度チェック</h2>
+<p class="note">クリックで正誤がわかります。</p>
+
+<div class="quiz" data-answer="1">
+  <p class="q">Q1. <code class="inline">$query = SocialData::diaryQuery($viewer)</code> を実行した直後、DB への SELECT は何回走っている？</p>
+  <button class="opt" data-i="0">1回 — 日記一覧を取得済み</button>
+  <button class="opt" data-i="1">0回 — Builder はまだ SQL を実行しない</button>
+  <button class="opt" data-i="2">3回 — author / images / comments 分</button>
+  <p class="feedback"></p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="q">Q2. <code class="inline">GET /home</code>(<code class="inline">filter</code> パラメータ無し)を送ると <code class="inline">$filter</code> はどうなる？</p>
+  <button class="opt" data-i="0">バリデーションエラーで 302</button>
+  <button class="opt" data-i="1"><code class="inline">null</code> のまま</button>
+  <button class="opt" data-i="2"><code class="inline">'friends'</code> になる</button>
+  <p class="feedback"></p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="q">Q3. <code class="inline">filter=all</code> のとき「自分の friends 限定日記以外の、他人の members 日記」は見える？(ブロック関係なし前提)</p>
+  <button class="opt" data-i="0">見えない — all でも friendIds 絞りは残る</button>
+  <button class="opt" data-i="1">見える — visibleTo 側の visibility=members が許可する</button>
+  <button class="opt" data-i="2">404 になる</button>
+  <p class="feedback"></p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="q">Q4. <code class="inline">->withQueryString()</code> を消すと何が困る？</p>
+  <button class="opt" data-i="0">ページネーションが壊れて全件返る</button>
+  <button class="opt" data-i="1">SQL インジェクションの恐れがある</button>
+  <button class="opt" data-i="2">2ページ目のリンクに <code class="inline">filter</code> が乗らず、絞りが外れる</button>
+  <p class="feedback"></p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="q">Q5. アプリ内で「会員の日記」リンク(<code class="inline">&lt;Link href="/home?filter=all"&gt;</code>)を踏んだとき、サーバーの返り値は？</p>
+  <button class="opt" data-i="0">フル HTML ページ(再レンダリング)</button>
+  <button class="opt" data-i="1"><code class="inline">X-Inertia: true</code> 付きの JSON ページオブジェクト</button>
+  <button class="opt" data-i="2">204 No Content</button>
+  <p class="feedback"></p>
+</div>
+
+<p class="note" style="margin-top:40px">参照: <a href="https://laravel.com/docs/13.x/controllers">Controllers</a> · <a href="https://laravel.com/docs/13.x/validation">Validation</a> · <a href="https://laravel.com/docs/13.x/eloquent-relationships#eager-loading">Eager Loading</a> · <a href="https://laravel.com/docs/13.x/pagination">Pagination</a> · <a href="https://inertiajs.com/how-it-works">Inertia.js</a> — 実コード確認済み: <code class="inline">routes/social.php</code>, <code class="inline">HomeController.php</code>, <code class="inline">SocialData.php</code>, <code class="inline">SocialGraph.php</code>, <code class="inline">Diary.php</code>, <code class="inline">Friendship.php</code>, <code class="inline">home.tsx</code>, <code class="inline">vendor/inertiajs/inertia-laravel/src/Response.php</code></p>
+
+</div>
+
+<script>
+// ================= step player =================
+const STEPS = [
+  {
+    node: 'ブラウザ',
+    title: 'リクエスト発射',
+    code: `<span class="cm">// ユーザーが /home?filter=friends を開く</span>
+<span class="kw">GET</span> /home?filter=friends <span class="cm">HTTP/2</span>
+Cookie: laravel_session=...`,
+    data: 'filter = "friends"\nログイン中ユーザー = りょうた (id=1)',
+    desc: 'URL の ?filter=friends が「マイミクと自分だけ見たい」という意思表示です。',
+  },
+  {
+    node: 'ルート',
+    title: 'ルートマッチ + ミドルウェア',
+    code: `<span class="cm">// routes/social.php:7-8</span>
+<span class="kw">Route</span>::<span class="fn">middleware</span>([<span class="str">'auth'</span>, <span class="str">'verified'</span>])
+  -><span class="fn">name</span>(<span class="str">'social.'</span>)
+  -><span class="fn">group</span>(<span class="kw">function</span> () {
+    <span class="kw">Route</span>::<span class="fn">get</span>(<span class="str">'/home'</span>, <span class="fn">HomeController</span>::<span class="kw">class</span>);
+  });`,
+    data: '一致したルート: GET /home\n認証チェック: ✅ ログイン済み\n次: HomeController::__invoke を呼ぶ',
+    desc: 'URL /home が HomeController::class に結び付けられています。クラス名だけ → __invoke が呼ばれます。',
+  },
+  {
+    node: '__invoke 呼び出し',
+    title: 'コンテナが引数を注入',
+    code: `<span class="fn">public function</span> <span class="kw">__invoke</span>(
+    <span class="fn">Request</span> <span class="var">$request</span>,      <span class="cm">// ← 自動注入</span>
+    <span class="fn">SocialGraph</span> <span class="var">$graph</span>     <span class="cm">// ← 自動注入</span>
+): <span class="fn">Response</span>`,
+    data: '$request  = GET /home?filter=friends\n$graph    = new SocialGraph()',
+    desc: 'Laravel のサービスコンテナが型ヒントを見て、必要なオブジェクトを勝手に用意してくれます。',
+  },
+  {
+    node: 'バリデーション',
+    title: 'filter を検査する',
+    code: `<span class="var">$request</span>-><span class="fn">validate</span>([
+    <span class="str">'filter'</span> => [
+        <span class="str">'nullable'</span>,          <span class="cm">// なくてもOK</span>
+        <span class="str">'in:friends,all'</span>,   <span class="cm">// あればこの2択</span>
+    ],
+]);`,
+    data: 'filter = "friends"\n判定: nullable ✓ / in:friends,all ✓\n→ 処理続行',
+    desc: 'friends か all か空しか通りません。filter=zzz などはここで弾かれて 302 で戻されます。',
+  },
+  {
+    node: 'viewer / filter 決定',
+    title: '「誰が」「何を見るか」を確定',
+    code: `<span class="var">$viewer</span> = <span class="var">$request</span>-><span class="fn">user</span>();
+<span class="var">$filter</span> = <span class="var">$request</span>
+    -><span class="fn">string</span>(<span class="str">'filter'</span>)-><span class="fn">toString</span>()
+    ?: <span class="str">'friends'</span>;   <span class="cm">// 空なら既定値</span>`,
+    data: '$viewer = User #1 (りょうた)\n$filter = "friends"',
+    desc: 'viewer はこの後の SQL すべての基準点。filter は空でも "friends" にフォールバック。',
+  },
+  {
+    node: 'diaryQuery',
+    title: 'クエリの設計図を組み立て',
+    code: `<span class="cm">// SocialData.php:18-25</span>
+<span class="fn">Diary</span>::<span class="fn">query</span>()
+  -><span class="fn">visibleTo</span>(<span class="var">$viewer</span>)
+  -><span class="fn">with</span>([<span class="str">'author.avatar'</span>, <span class="str">'images'</span>])
+  -><span class="fn">withCount</span>([<span class="str">'comments'</span> => ...]);`,
+    data: '⚠ SQL 未実行(設計図のみ)\nWHERE (自分 or (非ブロック AND\n  (members or friends限定の友達)))\n+ Eager Load: author.avatar, images\n+ SELECT サブクエリ: comments 件数',
+    desc: 'visibleTo が「読める権限」を表します: 自分のは全部、他人のは members 公開 or マイミクの friends 限定のみ。',
+  },
+  {
+    node: 'friendIds',
+    title: 'マイミクの id リストを取得',
+    code: `<span class="cm">// SocialGraph.php:27-37</span>
+<span class="fn">Friendship</span>::<span class="fn">query</span>()
+  -><span class="fn">where</span>(<span class="str">'status'</span>, <span class="str">'accepted'</span>)
+  -><span class="fn">where</span>(<span class="kw">fn</span>(<span class="var">$q</span>) => <span class="var">$q</span>
+      -><span class="fn">where</span>(<span class="str">'user_low_id'</span>, <span class="num">1</span>)
+      -><span class="fn">orWhere</span>(<span class="str">'user_high_id'</span>, <span class="num">1</span>))
+  -><span class="fn">map</span>(<span class="kw">fn</span>(<span class="var">$f</span>) => <span class="var">$f</span>-><span class="fn">peerId</span>(<span class="var">$viewer</span>))
+  -><span class="fn">reject</span>(<span class="kw">fn</span>(<span class="var">$id</span>) => <span class="kw">in_array</span>(<span class="var">$id</span>, <span class="var">$blocked</span>));`,
+    data: 'friendships (accepted):\n  (low=1, high=2) → peerId → 2 (はなこ)\n  (low=1, high=5) → peerId → 5 (ケン)\nブロック [9] を除外\n→ friendIds = [2, 5]',
+    desc: 'friendship 行は low/high に正規化して保存されるので、peerId() が「自分でない側」を返します。ブロック済みは最後に除外。',
+  },
+  {
+    node: 'whereIn 追加',
+    title: 'friends フィルタで対象を絞る',
+    code: `<span class="kw">if</span> (<span class="var">$filter</span> === <span class="str">'friends'</span>) {
+  <span class="var">$query</span>-><span class="fn">whereIn</span>(<span class="str">'user_id'</span>,
+    [<span class="var">$viewer</span>-><span class="fn">id</span>, ...<span class="var">$graph</span>-><span class="fn">friendIds</span>(<span class="var">$viewer</span>)]);
+  <span class="cm">// = [1, ...[2,5]] → [1,2,5]</span>
+}`,
+    data: '設計図に追記:\nAND diaries.user_id IN (1, 2, 5)\n\n※ filter=all ならこの行は無い',
+    desc: '権限フィルタ(visibleTo)の内側に「人物フィルタ」を重ねます。all ならここを素通りして「読める日記全部」。',
+  },
+  {
+    node: 'paginate',
+    title: 'ついに SQL 実行',
+    code: `<span class="var">$query</span>
+  -><span class="fn">latest</span>(<span class="str">'id'</span>)          <span class="cm">// ORDER BY id DESC</span>
+  -><span class="fn">paginate</span>(<span class="num">15</span>)          <span class="cm">// LIMIT 15 + COUNT(*)</span>
+  -><span class="fn">withQueryString</span>()`,
+    data: 'SELECT * FROM diaries\nWHERE (権限フィルタ) AND user_id IN (1,2,5)\nORDER BY id DESC\nLIMIT 15 OFFSET 0\n\n+ 関連: users, media, comments数\n\n→ LengthAwarePaginator\n  data:[15件] total:23\n  next:/home?filter=friends&page=2',
+    desc: 'ここで初めて DB に問い合わせます。15件 + 「全部で何件か」が分かるので、ページネーションを表示できる。',
+  },
+  {
+    node: 'through 変換',
+    title: 'モデル → 画面用配列に変換',
+    code: `-><span class="fn">through</span>(<span class="kw">fn</span> (<span class="fn">Diary</span> <span class="var">$d</span>): <span class="kw">array</span> =>
+    <span class="fn">SocialData</span>::<span class="fn">diary</span>(<span class="var">$d</span>, <span class="var">$viewer</span>));
+
+<span class="cm">// SocialData.php:30-46</span>
+[
+  <span class="str">'id'</span>, <span class="str">'title'</span>, <span class="str">'body'</span>, <span class="str">'visibility'</span>,
+  <span class="str">'created_at'</span> => ISO8601 文字列,
+  <span class="str">'author'</span>    => <span class="var">$author</span>-><span class="fn">publicCard</span>(),
+  <span class="str">'comments_count'</span>, <span class="str">'can_update'</span> =>
+      <span class="var">$diary</span>-><span class="fn">user_id</span> === <span class="var">$viewer</span>-><span class="fn">id</span>,
+  <span class="str">'images'</span>    => [{id, url:/media/N}…]
+]`,
+    data: 'data[0] = {\n  id: 42, title: "お祭りの話",\n  author: {id:2, name:"はなこ",\n           avatar_url:"/members/2/avatar"},\n  comments_count: 3, can_update: false,\n  images: [{id:7, url:"/media/7"}]\n}',
+    desc: 'Eloquent モデルそのままではなく、フロントが必要とする形だけの「軽い配列」に削ります。can_update は本人日記のみ true。',
+  },
+  {
+    node: 'Inertia::render',
+    title: 'ページオブジェクトを組み立て',
+    code: `<span class="kw">return</span> <span class="fn">Inertia</span>::<span class="fn">render</span>(<span class="str">'social/home'</span>, [
+  <span class="str">'filter'</span>  => <span class="str">'friends'</span>,
+  <span class="str">'diaries'</span> => <span class="cm">// Paginator (上で変換済み)</span>
+]);`,
+    data: 'page = {\n  component: "social/home",\n  props: {\n    filter: "friends",\n    diaries: { data: [15件], total, … }\n  },\n  url: "/home?filter=friends"\n}',
+    desc: 'Laravel が返すのは HTML ではなく「ページ名 + props」。X-Inertia ヘッダがあれば JSON、初回なら HTML に JSON 埋め込み。',
+  },
+  {
+    node: 'React 描画',
+    title: 'home.tsx が props を受けて表示',
+    code: `<span class="cm">// resources/js/pages/social/home.tsx</span>
+<span class="kw">export default function</span> <span class="fn">Home</span>({
+    diaries, filter,
+}) {
+  <span class="kw">return</span> (
+    <span class="fn">&lt;SocialLayout&gt;</span>
+      <span class="fn">&lt;nav&gt;</span>
+        <span class="fn">&lt;Link</span> href=<span class="str">"/home?filter=friends"</span><span class="fn">&gt;</span>…
+        <span class="fn">&lt;Link</span> href=<span class="str">"/home?filter=all"</span><span class="fn">&gt;</span>…
+      <span class="fn">&lt;/nav&gt;</span>
+      <span class="fn">&lt;DiaryList</span> diaries={diaries} <span class="fn">/&gt;</span>
+    <span class="fn">&lt;/SocialLayout&gt;</span>
+  );
+}`,
+    data: '🖥 画面: 「マイミクと自分の新着日記」\ndiaries.data[0] = id:42 "お祭りの話" by はなこ\n…15枚のカードが並ぶ\n\n別タブ押下 → X-Inertia 付きリクエスト\n→ JSON だけ返って画面差し替え',
+    desc: 'ページ名 social/home が pages/social/home.tsx に解決され、props がそのままコンポーネントの引数になります。',
+  },
+];
+
+const pipeline = document.getElementById('pipeline');
+const nodes = [];
+STEPS.forEach((s, i) => {
+  const n = document.createElement('div');
+  n.className = 'node';
+  n.innerHTML = `<span class="n-idx">${i + 1}</span>${s.node}<div class="packet"></div>`;
+  n.addEventListener('click', () => { stop(); show(i); });
+  nodes.push(n);
+  pipeline.appendChild(n);
+  if (i < STEPS.length - 1) {
+    const a = document.createElement('span');
+    a.className = 'arrow';
+    a.textContent = '→';
+    pipeline.appendChild(a);
+  }
+});
+const arrows = [...pipeline.querySelectorAll('.arrow')];
+
+let idx = -1, timer = null;
+const pbar = document.getElementById('pbar');
+const stepCount = document.getElementById('stepCount');
+const stepTitleText = document.getElementById('stepTitleText');
+const stepTitleBadge = document.querySelector('#stepTitle .badge');
+const stepCode = document.getElementById('stepCode');
+const stepData = document.getElementById('stepData');
+const stepDesc = document.getElementById('stepDesc');
+
+function show(i) {
+  idx = i;
+  nodes.forEach((n, j) => {
+    n.classList.toggle('active', j === i);
+    n.classList.toggle('done', j < i);
+  });
+  arrows.forEach((a, j) => a.classList.toggle('lit', j < i));
+  const s = STEPS[i];
+  stepTitleBadge.textContent = `STEP ${i + 1}`;
+  stepTitleText.textContent = s.title;
+  stepCode.innerHTML = s.code;
+  stepData.innerHTML = `<span class="dc-label">DATA STATE</span>${s.data}`;
+  stepDesc.textContent = s.desc;
+  stepCount.textContent = `Step ${i + 1} / ${STEPS.length}`;
+  pbar.style.width = ((i + 1) / STEPS.length * 100) + '%';
+}
+function reset() {
+  idx = -1;
+  nodes.forEach(n => n.classList.remove('active', 'done'));
+  arrows.forEach(a => a.classList.remove('lit'));
+  stepTitleBadge.textContent = 'READY';
+  stepTitleText.textContent = '再生ボタンで開始';
+  stepCode.innerHTML = '<span class="cm">// ▶ でリクエストの旅を開始します</span>';
+  stepData.innerHTML = '<span class="dc-label">DATA STATE</span>—';
+  stepDesc.textContent = '各ステップで「コード」と「その時点のデータの中身」を並べて表示します。';
+  stepCount.textContent = `Step 0 / ${STEPS.length}`;
+  pbar.style.width = '0%';
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; document.getElementById('btnPlay').textContent = '▶ 再生'; } }
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (timer) { stop(); return; }
+  document.getElementById('btnPlay').textContent = '⏸ 一時停止';
+  const tick = () => {
+    if (idx >= STEPS.length - 1) { stop(); return; }
+    show(idx + 1);
+  };
+  tick();
+  timer = setInterval(tick, 3000);
+});
+document.getElementById('btnNext').addEventListener('click', () => { stop(); if (idx < STEPS.length - 1) show(idx + 1); });
+document.getElementById('btnPrev').addEventListener('click', () => { stop(); if (idx > 0) show(idx - 1); else reset(); });
+document.getElementById('btnReset').addEventListener('click', () => { stop(); reset(); });
+
+// ================= pyramid toggle =================
+document.querySelectorAll('#pyramid .layer').forEach(l =>
+  l.addEventListener('click', () => l.classList.toggle('open')));
+
+// ================= quiz =================
+const FEEDBACK = {
+  0: [
+    '違います — paginate() が呼ばれるまで Builder はただの設計図で、SELECT は未実行です。',
+    '正解。Eloquent の Builder は「あとで実行できるクエリの記述」。実際の DB 問い合わせは paginate(15) で初めて走ります。',
+    '違います — with()/withCount() はこれから走るクエリへ join/load を予約するだけです。',
+  ],
+  1: [
+    '違います — nullable なので filter 無しでもバリデーションは通ります。',
+    '違います — 空文字列は ?: \'friends\' に置き換わります。',
+    '正解。nullable → パラメータ省略 OK、toString() が空 → Elvis 演算子で friends が既定値になります。',
+  ],
+  2: [
+    '違います — whereIn の絞りは filter===\'friends\' のときだけ追加されます。',
+    '正解。filter=all では whereIn を追加しないため、visibleTo 側の visibility=members が他人の公開日記を通します。',
+    '違います — 404 は日記の author が存在しないときのケースです。',
+  ],
+  3: [
+    '違います — paginate 自体は動きます。問題はリンクのクエリ引き継ぎです。',
+    '違います — パラメータバインドが効くので直接のリスクにはなりません。',
+    '正解。次ページ URL が /home?page=2 のようになり filter が落ちるので、2ページ目で絞りが外れてしまいます。',
+  ],
+  4: [
+    '違います — X-Inertia ヘッダ付きリクエストにはフル HTML ではなく JSON が返ります。',
+    '正解。Inertia の Link は XHR で投げるので、サーバーは X-Inertia: true の JSON ページオブジェクトだけ返し、React が差し替えます。',
+    '違います — ページデータは必ず返ります。',
+  ],
+};
+document.querySelectorAll('.quiz').forEach((q, qi) => {
+  const correct = Number(q.dataset.answer);
+  const fb = q.querySelector('.feedback');
+  q.querySelectorAll('.opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.i);
+      q.querySelectorAll('.opt').forEach(b => {
+        b.disabled = true;
+        if (Number(b.dataset.i) === correct) b.classList.add('correct');
+      });
+      if (i !== correct) btn.classList.add('wrong');
+      fb.className = 'feedback show ' + (i === correct ? 'good' : 'bad');
+      fb.textContent = (i === correct ? '✅ ' : '❌ ') + FEEDBACK[qi][i];
+    });
+  });
+});
+</script>
+</body>
+</html>
