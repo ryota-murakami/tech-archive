@@ -49,6 +49,12 @@ pre.syntax-highlight .syntax-4{color:#f97583}
 pre.syntax-highlight .syntax-5{color:#ffab70}
 pre.syntax-highlight .syntax-6{color:#868f99}
 pre.syntax-highlight .syntax-7{color:#dbedff}
+/* Copy buttons are injected into every code block by the script at the end of the body. */
+.code-block{position:relative;min-width:0}
+.code-copy{position:absolute;top:10px;right:10px;z-index:2;background:#f3f6ee;color:var(--green);border:1px solid #b9c6b2;border-radius:6px;padding:5px 13px;font-family:inherit;font-size:12px;font-weight:700;line-height:1.4;cursor:pointer}
+.code-copy:hover{background:var(--green);border-color:var(--green);color:#fffdf8}
+.code-copy:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media print{.code-copy{display:none}}
 </style></head><body><a class="skip" href="#chapter-00">本文へ移動</a><header class="hero"><div class="hero-inner"><div class="eyebrow">ENGAWA · LARAVEL HANDS-ON COURSE</div><h1>Laravelで作る<br>クラシックSNS「えんがわ」</h1><p class="lead">日記、マイミク、コミュニティ、足あと。<br>本文の順にファイルを実装し、章ごとに動作確認。<br>日記から通知・検索まで完成させる20章。</p><div class="tags"><span class="tag">Laravel 13 + PHP 8.5</span><span class="tag">React 19 + Inertia 3</span><span class="tag">PostgreSQL + pnpm</span><span class="tag">完成コード・テスト付き</span></div><p class="cover-note">2026年10月20日版 · 公式対応構成とlockfileを基準に検証<br>2026年10月27日改訂：本文の順に実装する形式へ再構成。章別の全文コード・動作確認・進捗保存を収録<br>最初は第0章から。作業の再開は付録Aの起動手順へ。</p></div></header><div class="layout"><nav class="toc" aria-label="目次"><h2>CONTENTS / 目次</h2>
 <aside class="learning-summary" aria-labelledby="learning-progress-title">
 <h3 id="learning-progress-title">学習の進み具合</h3>
@@ -9844,6 +9850,46 @@ documentation</a></li>
         progressState = readCourseProgress();
         renderCourseProgress();
     });
+})();
+
+/* Give every code block a copy button. Injected by script so the markup stays usable without JavaScript. */
+(() => {
+    const copyText = async (text) => {
+        if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+        // The Clipboard API needs a secure context; keep a path for file:// and older browsers.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;top:0;opacity:0';
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        if (!ok) throw new Error('copy command was rejected');
+    };
+
+    for (const pre of document.querySelectorAll('pre')) {
+        // Wrap instead of injecting into pre so the button does not scroll with overflow-x:auto.
+        const wrap = document.createElement('div');
+        wrap.className = 'code-block';
+        pre.before(wrap);
+        wrap.append(pre);
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'code-copy';
+        button.textContent = 'コピー';
+        wrap.append(button);
+
+        button.addEventListener('click', async () => {
+            try {
+                await copyText(pre.innerText);
+                button.textContent = 'コピーしました';
+            } catch {
+                button.textContent = 'コピーできません';
+            }
+            setTimeout(() => { button.textContent = 'コピー'; }, 1400);
+        });
+    }
 })();
 </script>
 </body></html>
