@@ -42,127 +42,107 @@
     </header>
     <main class="archive-shell">
       <section class="index-head" aria-labelledby="page-title">
-        <div class="index-intro">
-          <p class="eyebrow">
-            <span class="status-dot" aria-hidden="true"></span>A developer’s field notes
-          </p>
-          <h1 id="page-title">Curiosity,<br /><span>collected.</span></h1>
-        </div>
-        <div class="index-description">
-          <p>A place for the things<br />worth figuring out.</p>
-          <p class="index-deck">
-            Technical deep dives, hands-on guides, and notes from building for the web. Collected
-            here, ready to revisit.
-          </p>
-          <div class="archive-status" id="archive-status" aria-label="Archive status">
-            <span><strong>—</strong> articles</span><span><strong>—</strong> subjects</span
-            ><span><strong>—</strong> months</span>
-          </div>
-        </div>
-        <span class="hero-margin-note" aria-hidden="true">LEARN. BUILD. KEEP THE NOTES.</span>
+        <p class="eyebrow">A developer’s field notes</p>
+        <h1 id="page-title">Curiosity,<br /><span>collected.</span></h1>
+        <p class="intro-line">A place for the things worth figuring out.</p>
       </section>
-      <section class="index-tools" aria-label="Search the archive">
-        <div class="collection-label">
-          <span class="section-number" aria-hidden="true">01 /</span>
-          <h2>The collection</h2>
+      <section
+        class="catalog"
+        id="catalog"
+        aria-labelledby="catalog-title"
+        aria-busy="true"
+        tabindex="-1"
+      >
+        <div class="search-field" role="search">
+          <label class="visually-hidden" for="search-input">Search article titles</label>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            aria-keyshortcuts="Meta+K Control+K"
+            autocomplete="off"
+            placeholder="Search article titles…"
+            aria-controls="article-list"
+          />
+          <kbd id="search-shortcut" aria-hidden="true">Ctrl K</kbd>
         </div>
-        <div class="search-row">
-          <div class="search-field">
-            <label class="visually-hidden" for="search-input">Search article titles</label>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              aria-hidden="true"
-            >
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="m16 16 4.5 4.5" />
-            </svg>
-            <input
-              id="search-input"
-              type="search"
-              autocomplete="off"
-              placeholder="Find a title, an idea, a rabbit hole…"
-              aria-controls="article-list"
-            />
-          </div>
+        <div class="filter-tools">
+          <details class="filters">
+            <summary>Subjects &amp; dates</summary>
+            <div class="filter-grid">
+              <aside class="category-rail" aria-labelledby="category-title">
+                <h2 class="rail-heading" id="category-title">
+                  <span>Explore subjects</span><span id="category-total">—</span>
+                </h2>
+                <nav class="category-list" id="category-list" aria-label="Article categories"></nav>
+              </aside>
+              <aside class="calendar-rail" aria-labelledby="calendar-title">
+                <h2 class="rail-heading" id="calendar-title">
+                  <span>Browse by date</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    aria-hidden="true"
+                  >
+                    <rect x="3.5" y="5.5" width="17" height="15" rx="2" />
+                    <path d="M7.5 3v5m9-5v5M4 11h16" />
+                  </svg>
+                </h2>
+                <div class="calendar-card">
+                  <div class="calendar-nav">
+                    <button type="button" id="previous-month" aria-label="Previous month">←</button>
+                    <div class="month-label" id="month-label" aria-live="polite">—</div>
+                    <button type="button" id="next-month" aria-label="Next month">→</button>
+                  </div>
+                  <div class="calendar-weekdays" aria-hidden="true">
+                    <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span
+                    ><span>F</span><span>S</span>
+                  </div>
+                  <div
+                    class="calendar-grid"
+                    id="calendar-grid"
+                    role="group"
+                    aria-label="Monthly article calendar"
+                  ></div>
+                  <p class="calendar-note">
+                    <span class="status-dot" aria-hidden="true"></span>A dot marks a day with a new
+                    note.
+                  </p>
+                </div>
+              </aside>
+            </div>
+          </details>
           <button class="clear-button" id="clear-button" type="button" disabled>
-            Clear filters <span aria-hidden="true">↺</span>
+            Clear filters
           </button>
         </div>
+        <h2 id="catalog-title" class="visually-hidden">Article index</h2>
+        <div class="result-summary" id="result-summary" aria-live="polite">
+          <span>Opening the collection…</span><span>Newest first</span>
+        </div>
+        <div class="article-list" id="article-list">
+          <div class="loading-state" role="status">
+            <span class="loading-rule" aria-hidden="true"></span><strong>Opening the index…</strong>
+            <p>Your next rabbit hole is on its way.</p>
+          </div>
+        </div>
+        <nav class="pagination" id="pagination" aria-label="Archive pages"></nav>
       </section>
-      <div class="archive-grid">
-        <aside class="category-rail" aria-labelledby="category-title">
-          <h2 class="rail-heading" id="category-title">
-            <span>Explore subjects</span><span id="category-total">—</span>
-          </h2>
-          <nav class="category-list" id="category-list" aria-label="Article categories"></nav>
-        </aside>
-        <section
-          class="catalog"
-          id="catalog"
-          aria-labelledby="catalog-title"
-          aria-busy="true"
-          tabindex="-1"
-        >
-          <h2 id="catalog-title" class="visually-hidden">Article index</h2>
-          <div class="result-summary" id="result-summary" aria-live="polite">
-            <span>Opening the collection…</span><span>Newest first</span>
-          </div>
-          <div class="article-list" id="article-list">
-            <div class="loading-state" role="status">
-              <span class="loading-rule" aria-hidden="true"></span
-              ><strong>Opening the index…</strong>
-              <p>Your next rabbit hole is on its way.</p>
-            </div>
-          </div>
-          <nav class="pagination" id="pagination" aria-label="Archive pages"></nav>
-        </section>
-        <aside class="calendar-rail" aria-labelledby="calendar-title">
-          <h2 class="rail-heading" id="calendar-title">
-            <span>Browse by date</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              aria-hidden="true"
-            >
-              <rect x="3.5" y="5.5" width="17" height="15" rx="2" />
-              <path d="M7.5 3v5m9-5v5M4 11h16" />
-            </svg>
-          </h2>
-          <div class="calendar-card">
-            <div class="calendar-nav">
-              <button type="button" id="previous-month" aria-label="Previous month">←</button>
-              <div class="month-label" id="month-label" aria-live="polite">—</div>
-              <button type="button" id="next-month" aria-label="Next month">→</button>
-            </div>
-            <div class="calendar-weekdays" aria-hidden="true">
-              <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span
-              ><span>S</span>
-            </div>
-            <div
-              class="calendar-grid"
-              id="calendar-grid"
-              role="group"
-              aria-label="Monthly article calendar"
-            ></div>
-            <p class="calendar-note">
-              <span class="status-dot" aria-hidden="true"></span>A dot marks a day with a new note.
-            </p>
-          </div>
-          <div class="rail-note">
-            <span aria-hidden="true">↳</span>
-            <p>Follow a thread.<br />See where it takes you.</p>
-          </div>
-        </aside>
-      </div>
     </main>
     <footer>
       <a class="footer-brand" href="./">laststance <span>archive</span></a>
-      <p>A growing collection. An ongoing curiosity.</p>
+      <div class="archive-status" id="archive-status" aria-label="Archive status"></div>
       <a class="back-to-top" href="#page-title">Back to top <span aria-hidden="true">↑</span></a>
     </footer>
     <script type="module" src="./app.js"></script>

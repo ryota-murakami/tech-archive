@@ -526,18 +526,6 @@ function renderResultSummary(resultCount) {
 function renderArticleMeta(article) {
   let markup = "";
 
-  // Undated documents are explicit rather than silently receiving today's date.
-  if (article.published) {
-    markup +=
-      '<time datetime="' +
-      escapeHtml(article.published) +
-      '">' +
-      escapeHtml(formatDate(article.published)) +
-      "</time>";
-  } else {
-    markup += "<span>Undated</span>";
-  }
-
   if (article.readingMinutes > 0) {
     markup += "<span>" + String(article.readingMinutes) + " min read</span>";
   }
@@ -586,34 +574,22 @@ function renderArticle(article, isFeatured) {
   const codeMarkup = article.code
     ? '<code class="code-slip">' + escapeHtml(article.code) + "</code>"
     : "";
-  // Only the newest document receives the label, including within filtered results.
-  const folioMarkup = article.id === state.articles[0]?.id
-    ? '<span class="latest-label">Latest note</span>'
-    : '<span class="folio">' + String(article.sequence).padStart(2, "0") + "</span>";
+  const dateMarkup = article.published
+    ? '<time datetime="' + escapeHtml(article.published) + '">' + escapeHtml(formatDate(article.published)) + "</time>"
+    : "Undated";
 
-  // Excerpts use native line clamping; a measured full height would defeat the preview limit.
-  return (
-    '<article class="article-row' +
-    (isFeatured ? " featured" : "") +
-    '">' +
-    '<div class="article-topline">' +
-    folioMarkup +
-    '<span class="topline-divider" aria-hidden="true">/</span>' +
-    '<span class="article-kind">' + escapeHtml(article.type) + "</span></div>" +
-    '<div class="article-body">' +
-    '<h3 class="article-heading">' +
-    titleMarkup +
-    "</h3>" +
-    '<p class="article-excerpt">' +
-    escapeHtml(article.description) +
-    "</p>" +
-    '<div class="article-meta">' +
-    renderArticleMeta(article) +
-    "</div>" +
-    codeMarkup +
-    "</div>" +
-    "</article>"
-  );
+  return `<article class="article-row${isFeatured ? " featured" : ""}">
+    <div class="article-date">${dateMarkup}</div>
+    <div class="article-body">
+      <h3 class="article-heading">${titleMarkup}</h3>
+      <details class="note-details">
+        <summary>${escapeHtml(article.type)} · Details</summary>
+        <p class="article-excerpt">${escapeHtml(article.description)}</p>
+        <div class="article-meta">${renderArticleMeta(article)}</div>
+        ${codeMarkup}
+      </details>
+    </div>
+  </article>`;
 }
 
 /** Draws the current page or an explanatory empty state after filtering; called by renderAll. @param {object[]} filtered Matching articles. @returns {void} @example renderArticles(filtered) */
@@ -630,7 +606,7 @@ function renderArticles(filtered) {
 
   let markup = "";
 
-  // The first visible row receives the larger editorial lead treatment.
+  // Highlight the first match on the current page.
   for (let index = 0; index < visible.length; index += 1) {
     markup += renderArticle(visible[index], index === 0);
   }
@@ -981,12 +957,12 @@ function relayoutPretext() {
       getLineHeight(styles),
     );
 
-    // A finite result protects native layout if a future CDN response is incompatible.
+    // Let native wrapping grow taller when mixed Japanese and Latin glyphs need another line.
     if (Number.isFinite(result.height)) {
       const nextHeight = String(Math.ceil(result.height) + 1) + "px";
 
-      if (element.style.height !== nextHeight) {
-        element.style.height = nextHeight;
+      if (element.style.minHeight !== nextHeight) {
+        element.style.minHeight = nextHeight;
       }
     }
   }
@@ -1167,6 +1143,16 @@ function handlePopState() {
 function initialize() {
   elements.categoryList.addEventListener("click", handleCategoryClick);
   elements.searchInput.addEventListener("input", handleSearchInput);
+  document.querySelector("#search-shortcut").textContent =
+    /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  document.addEventListener("keydown", (event) => {
+    // Leave other shortcuts and in-progress IME input to the browser.
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+        !event.isComposing && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      elements.searchInput.focus();
+    }
+  });
   elements.calendarGrid.addEventListener("click", handleCalendarClick);
   elements.pagination.addEventListener("click", handlePaginationClick);
   elements.previousMonthButton.addEventListener(
